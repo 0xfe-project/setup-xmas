@@ -148,3 +148,28 @@ jobs:
           ls .xmas/store/is-number@7.0.0/_complete
           xmas install --immutable
           xmas index.ts
+
+  # What users get: the published major and exact tags, as another repository would use them.
+  published:
+    name: published ${{ matrix.ref }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [v1, v1.0.0]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: 0xfe-project/setup-xmas@v1
+        if: matrix.ref == 'v1'
+        with:
+          cache-dependency-path: fixtures/project/xmas.lock
+      - uses: 0xfe-project/setup-xmas@v1.0.0
+        if: matrix.ref == 'v1.0.0'
+        with:
+          cache-dependency-path: fixtures/project/xmas.lock
+      - working-directory: fixtures/project
+        run: |
+          xmas --version
+          xmas install --immutable
+          xmas index.ts
