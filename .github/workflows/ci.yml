@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: build / test / dist is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: dist/ matches the source
+        run: |
+          if [ -n "$(git status --porcelain dist)" ]; then
+            git status --porcelain dist
+            echo "::error::dist/ is stale: run npm run build and commit the result"
+            exit 1
+          fi
+
+  install:
+    name: install ${{ matrix.version }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+        version: [latest, 0.10.0-rc.3]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./
+        id: setup
+        with:
+          xmas-version: ${{ matrix.version }}
+          cache: false
+      - name: xmas runs from PATH
+        env:
+          VERSION: ${{ steps.setup.outputs.xmas-version }}
+          XMAS_PATH: ${{ steps.setup.outputs.xmas-path }}
+          SOURCE: ${{ steps.setup.outputs.binary-source }}
+        run: |
+          set -euo pipefail
+          echo "version=$VERSION path=$XMAS_PATH source=$SOURCE"
+          xmas --version
+          "$XMAS_PATH" --version
+          test -n "$VERSION"
+          if [ "${{ matrix.version }}" != latest ]; then
+            test "$VERSION" = "${{ matrix.version }}"
+          fi
+          # `xmas --version` prints X.Y.Z without the -rc.N suffix.
+          xmas --version | grep -F "xmas ${VERSION%%-*}"
+      - name: the same version again comes from the runner's tool cache
+        uses: ./
+        id: again
+        with:
+          xmas-version: ${{ steps.setup.outputs.xmas-version }}
+          cache: false
+      - run: test "${{ steps.again.outputs.binary-source }}" = tool-cache
+
+  version-file:
+    name: xmas-version-file
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: echo 'v0.10.0-rc.2' > .xmas-version
+      - uses: ./
+        id: setup
+        with:
+          xmas-version-file: .xmas-version
+          cache: false
+      - run: test "${{ steps.setup.outputs.xmas-version }}" = 0.10.0-rc.2
+
+  # The dependency cache, end to end: the first job installs the fixture and saves the store in
+  # its post step; the second, on a fresh runner, must get it back under the exact key, and get the
+  # binary from the actions cache. A per-run salt file joins the key so every run starts cold.
+  deps-prime:
+    name: deps cache (prime) / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: echo "${{ github.run_id }}-${{ github.run_attempt }}" > fixtures/project/.ci-salt
+      - uses: ./
+        id: setup
+        with:
+          cache-dependency-path: |
+            fixtures/project/xmas.lock
+            fixtures/project/.ci-salt
+      - run: test "${{ steps.setup.outputs.cache-hit }}" = false
+      - working-directory: fixtures/project
+        run: |
+          xmas install --immutable
+          ls .xmas/store
+          xmas index.ts
+
+  deps-verify:
+    name: deps cache (verify) / ${{ matrix.os }}
+    needs: deps-prime
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: echo "${{ github.run_id }}-${{ github.run_attempt }}" > fixtures/project/.ci-salt
+      - uses: ./
+        id: setup
+        with:
+          cache-dependency-path: |
+            fixtures/project/xmas.lock
+            fixtures/project/.ci-salt
+      - name: both caches hit
+        run: |
+          echo "cache-hit=${{ steps.setup.outputs.cache-hit }}"
+          echo "binary-cache-hit=${{ steps.setup.outputs.binary-cache-hit }} (${{ steps.setup.outputs.binary-source }})"
+          test "${{ steps.setup.outputs.cache-hit }}" = true
+          test "${{ steps.setup.outputs.binary-cache-hit }}" = true
+      - working-directory: fixtures/project
+        run: |
+          # The store came back from the cache, before any install ran.
+          ls .xmas/store/is-number@7.0.0/_complete
+          xmas install --immutable
+          xmas index.ts

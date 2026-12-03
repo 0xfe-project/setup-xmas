@@ -1,0 +1,31 @@
+{
+  "name": "setup-xmas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Install the Xmas.JS runtime (xmas) in GitHub Actions, with caching",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc && ncc build lib/main.js -o dist/main --license licenses.txt && ncc build lib/post.js -o dist/post --license licenses.txt",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@actions/cache": "^6.3.0",
+    "@actions/core": "^3.0.1",
+    "@actions/glob": "^0.7.0",
+    "@actions/http-client": "^4.0.1",
+    "@actions/tool-cache": "^4.0.0",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/semver": "^7.8.0",
+    "@vercel/ncc": "^0.45.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

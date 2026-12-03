@@ -1,0 +1,53 @@
+name: Setup Xmas.JS
+description: Install the Xmas.JS runtime (xmas), add it to PATH, and cache both the binary and the package store.
+author: 0xfe-project
+branding:
+  icon: gift
+  color: red
+
+inputs:
+  xmas-version:
+    description: >-
+      The version to install: "latest" (the newest stable release, or the newest pre-release while
+      there is no stable one), "rc" (the newest release, pre-releases included), an exact version
+      such as "0.10.0-rc.3" or "v0.10.0-rc.3", or a semver range such as "^0.10".
+    required: false
+    default: latest
+  xmas-version-file:
+    description: >-
+      Read the version from a file instead: .xmas-version (first non-comment line),
+      .tool-versions (the "xmas" line), or package.json (devEngines.runtime named "xmas",
+      engines.xmas, or packageManager "xmas@..."). Takes precedence over xmas-version.
+    required: false
+  cache:
+    description: Cache the package store (.xmas/store) that `xmas install` fills.
+    required: false
+    default: 'true'
+  cache-dependency-path:
+    description: >-
+      Glob(s), one per line, of the xmas.lock files to key the dependency cache on. The store
+      beside each matched lockfile is cached.
+    required: false
+    default: '**/xmas.lock'
+  token:
+    description: Token for the GitHub API, used to list Xmas.JS releases without hitting the anonymous rate limit.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  xmas-version:
+    description: The version installed, without the leading "v" (e.g. 0.10.0-rc.3).
+  xmas-path:
+    description: The full path of the xmas executable.
+  cache-hit:
+    description: Whether the dependency cache was restored from its exact key ("true" / "false").
+  binary-cache-hit:
+    description: Whether the binary came from a cache (the runner's tool cache or the actions cache) rather than a download.
+  binary-source:
+    description: Where the binary came from - "tool-cache", "actions-cache" or "download".
+
+runs:
+  using: node24
+  main: dist/main/index.js
+  post: dist/post/index.js
+  post-if: success()

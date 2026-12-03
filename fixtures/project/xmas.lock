@@ -1,0 +1,20 @@
+{
+  "is-number!>=7.0.0 <8.0.0-0": [
+    "7.0.0",
+    {
+      "name": "is-number",
+      "dist": {
+        "tarball": "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz"
+      }
+    }
+  ],
+  "picocolors!>=1.1.1 <2.0.0-0": [
+    "1.1.1",
+    {
+      "name": "picocolors",
+      "dist": {
+        "tarball": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz"
+      }
+    }
+  ]
+}
