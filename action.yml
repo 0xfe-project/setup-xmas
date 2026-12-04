@@ -19,6 +19,12 @@ inputs:
       .tool-versions (the "xmas" line), or package.json (devEngines.runtime named "xmas",
       engines.xmas, or packageManager "xmas@..."). Takes precedence over xmas-version.
     required: false
+  variant:
+    description: >-
+      Which build of xmas to install: "default", or "libc" - the build with xmas:ffi (bun:ffi-shaped
+      FFI), released as the xmas-libc-<tag>-<target> assets from the first release that has them.
+    required: false
+    default: default
   cache:
     description: Cache the package store (.xmas/store) that `xmas install` fills.
     required: false
@@ -39,6 +45,8 @@ outputs:
     description: The version installed, without the leading "v" (e.g. 0.10.0-rc.3).
   xmas-path:
     description: The full path of the xmas executable.
+  variant:
+    description: The build installed, "default" or "libc".
   cache-hit:
     description: Whether the dependency cache was restored from its exact key ("true" / "false").
   binary-cache-hit:

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseSums } from '../src/install.js';
+import { assetStem, binaryCacheKey, parseSums, parseVariant, toolName } from '../src/install.js';
 import { detectPlatform } from '../src/platform.js';
 import { storeDirs } from '../src/deps.js';
 import { parseVersionRequest, pickVersion, readVersionFile, releaseVersions } from '../src/version.js';
@@ -94,5 +94,24 @@ describe('helpers', () => {
     expect(storeDirs([p('/w', 'a', 'xmas.lock'), p('/w', 'xmas.lock'), p('/w', 'a', 'xmas.lock')])).toEqual(
       [p('/w', '.xmas', 'store'), p('/w', 'a', '.xmas', 'store')].sort(),
     );
+  });
+});
+
+describe('variant', () => {
+  it('accepts the two builds and nothing else', () => {
+    expect(parseVariant('')).toBe('default');
+    expect(parseVariant('default')).toBe('default');
+    expect(parseVariant(' LIBC ')).toBe('libc');
+    expect(() => parseVariant('musl')).toThrow(/default" or "libc/);
+  });
+
+  it('names the release asset, the tool and the cache key per build', () => {
+    expect(assetStem('v0.11.0', 'x86_64-unknown-linux-gnu', 'default')).toBe('xmas-v0.11.0-x86_64-unknown-linux-gnu');
+    expect(assetStem('v0.11.0', 'x86_64-pc-windows-msvc', 'libc')).toBe('xmas-libc-v0.11.0-x86_64-pc-windows-msvc');
+    expect(toolName('default')).toBe('xmas');
+    expect(toolName('libc')).toBe('xmas-libc');
+    const linux = detectPlatform('linux', 'x64');
+    expect(binaryCacheKey('0.11.0', linux)).toBe('setup-xmas-bin-v1-0.11.0-x86_64-unknown-linux-gnu');
+    expect(binaryCacheKey('0.11.0', linux, 'libc')).toBe('setup-xmas-bin-v1-libc-0.11.0-x86_64-unknown-linux-gnu');
   });
 });

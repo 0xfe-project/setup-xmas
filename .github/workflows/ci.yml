@@ -87,6 +87,24 @@ jobs:
           cache: false
       - run: test "${{ steps.setup.outputs.xmas-version }}" = 0.10.0-rc.2
 
+  # The libc build (variant: libc). No released version has xmas-libc-* assets yet, so this checks
+  # the refusal: asking for one from a release that predates them must fail, and say why. Once a
+  # release ships them, add a variant: libc job that installs it and checks `xmas --version`
+  # ends in "(libc)".
+  variant-libc:
+    name: variant libc / a release without libc assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./
+        id: setup
+        continue-on-error: true
+        with:
+          xmas-version: 0.10.0-rc.3
+          variant: libc
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = failure
+
   # The dependency cache, end to end: the first job installs the fixture and saves the store in
   # its post step; the second, on a fresh runner, must get it back under the exact key, and get the
   # binary from the actions cache. A per-run salt file joins the key so every run starts cold.
