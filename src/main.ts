@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import * as core from '@actions/core';
 import { restoreDeps } from './deps.js';
 import { listReleases } from './github.js';
-import { installXmas } from './install.js';
+import { installXmas, parseVariant } from './install.js';
 import { detectPlatform } from './platform.js';
 import { parseVersionRequest, pickVersion, readVersionFile, releaseVersions } from './version.js';
 
@@ -35,15 +35,17 @@ async function resolveVersion(): Promise<string> {
 
 async function run(): Promise<void> {
   const platform = detectPlatform();
+  const variant = parseVariant(core.getInput('variant'));
   const version = await resolveVersion();
 
-  const installed = await installXmas(version, platform);
+  const installed = await installXmas(version, platform, variant);
   core.addPath(installed.dir);
   core.setOutput('xmas-version', version);
   core.setOutput('xmas-path', installed.binary);
   core.setOutput('binary-cache-hit', String(installed.source !== 'download'));
   core.setOutput('binary-source', installed.source);
-  core.info(`xmas ${version} (${platform.target}) is at ${installed.binary}, from ${installed.source}`);
+  core.setOutput('variant', variant);
+  core.info(`xmas ${version} (${platform.target}, ${variant}) is at ${installed.binary}, from ${installed.source}`);
 
   let hit = false;
   if (core.getBooleanInput('cache')) {

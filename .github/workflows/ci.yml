@@ -87,6 +87,63 @@ jobs:
           cache: false
       - run: test "${{ steps.setup.outputs.xmas-version }}" = 0.10.0-rc.2
 
+  # The libc build (variant: libc), refused: asking for one from a release that predates the
+  # xmas-libc-* assets must fail, and say why.
+  variant-libc:
+    name: variant libc / a release without libc assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./
+        id: setup
+        continue-on-error: true
+        with:
+          xmas-version: 0.10.0-rc.3
+          variant: libc
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = failure
+
+  # The libc build (variant: libc), installed: v0.10.0-rc.5 is the first release with xmas-libc-*
+  # assets. Its `xmas --version` must end in "(libc)", and xmas:ffi must load and call into the C
+  # library -- which the default build refuses.
+  variant-libc-install:
+    name: variant libc / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./
+        id: setup
+        with:
+          xmas-version: 0.10.0-rc.5
+          variant: libc
+          cache: false
+      - name: the libc build is what was installed
+        run: |
+          set -euo pipefail
+          test "${{ steps.setup.outputs.variant }}" = libc
+          xmas --version
+          xmas --version | grep -q '(libc)$'
+      - name: xmas:ffi calls into the C library
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux) lib=libc.so.6 ;;
+            macOS) lib=libSystem.B.dylib ;;
+            Windows) lib=ucrtbase.dll ;;
+          esac
+          printf '%s\n' \
+            "import { dlopen } from 'xmas:ffi';" \
+            "const { symbols } = dlopen('$lib', { abs: { args: ['i32'], returns: 'i32' } });" \
+            "console.log(symbols.abs(-7));" > ffi.mjs
+          test "$(xmas ffi.mjs | tr -d '\r')" = 7
+
   # The dependency cache, end to end: the first job installs the fixture and saves the store in
   # its post step; the second, on a fresh runner, must get it back under the exact key, and get the
   # binary from the actions cache. A per-run salt file joins the key so every run starts cold.

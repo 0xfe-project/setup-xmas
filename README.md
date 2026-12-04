@@ -46,6 +46,14 @@ Pin a version from a file in the repository:
     xmas-version-file: .xmas-version
 ```
 
+The libc build of xmas, the one with `xmas:ffi` (FFI in the shape of `bun:ffi`):
+
+```yaml
+- uses: 0xfe-project/setup-xmas@v1
+  with:
+    variant: libc
+```
+
 A monorepo with several projects, each with its own lockfile:
 
 ```yaml
@@ -62,6 +70,7 @@ A monorepo with several projects, each with its own lockfile:
 |---|---|---|
 | `xmas-version` | `latest` | Which `xmas` to install, see [Versions](#versions). |
 | `xmas-version-file` | | Read the version from a file instead, see [Version files](#version-files). Takes precedence over `xmas-version`. |
+| `variant` | `default` | Which build to install: `default`, or `libc` — the build with `xmas:ffi`, released as the `xmas-libc-<tag>-<target>` assets. Releases from before the libc build existed have no libc assets, and asking for one fails with a message that says so. |
 | `cache` | `true` | Cache the package store (`.xmas/store`). |
 | `cache-dependency-path` | `**/xmas.lock` | Glob(s), one per line, of the lockfiles to key the dependency cache on. The store beside each matched lockfile is cached. `node_modules` and `.xmas` are never searched. |
 | `token` | `${{ github.token }}` | Used to list Xmas.JS releases through the GitHub API, so the anonymous rate limit (60 requests an hour per IP) never applies. Not sent with downloads. |
@@ -101,6 +110,7 @@ is relative to the workspace, so check out the repository first.
 | `cache-hit` | `true` when the dependency cache was restored from its exact key, `false` otherwise (no cache, a prefix match, or `cache: false`). |
 | `binary-cache-hit` | `true` when the binary came from a cache instead of a download. |
 | `binary-source` | `tool-cache`, `actions-cache` or `download`. |
+| `variant` | The build installed: `default` or `libc`. |
 
 ## Caching
 
@@ -119,6 +129,11 @@ There are two caches, both on by default.
 3. Otherwise the release archive is downloaded from
    `https://github.com/0xfe-project/Xmas.JS/releases/download/v<version>/xmas-v<version>-<target>.tar.gz`
    (`.zip` on Windows) and checked against `SHA256SUMS`.
+
+With `variant: libc` every name above gets the build's: the tool is `xmas-libc`
+(`$RUNNER_TOOL_CACHE/xmas-libc/<version>/<arch>/xmas`), the cache key is
+`setup-xmas-bin-v1-libc-<version>-<target>`, and the archive is `xmas-libc-v<version>-<target>.tar.gz`.
+The binary inside is still called `xmas`, and `xmas --version` ends in `(libc)`.
 
 ### Dependencies
 

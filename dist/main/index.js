@@ -100021,9 +100021,27 @@ function _unique(values) {
 
 
 
+const VARIANTS = ['default', 'libc'];
+/** Read the `variant` input; anything but the two names is a mistake worth stopping for. */
+function parseVariant(input) {
+    const value = (input || 'default').trim().toLowerCase();
+    if (VARIANTS.includes(value))
+        return value;
+    throw new Error(`setup-xmas: variant must be "default" or "libc", not "${input}".`);
+}
+/** The release asset's name without its extension: xmas-<tag>-<target>, or xmas-libc-<tag>-<target>. */
+function assetStem(tag, target, variant) {
+    return variant === 'libc' ? `xmas-libc-${tag}-${target}` : `xmas-${tag}-${target}`;
+}
+/** The tool-cache name: the two builds of one version must not find each other. */
+function toolName(variant) {
+    return variant === 'libc' ? 'xmas-libc' : 'xmas';
+}
 /** The key of the cross-runner binary cache. */
-function binaryCacheKey(version, platform) {
-    return `setup-xmas-bin-v1-${version}-${platform.target}`;
+function binaryCacheKey(version, platform, variant = 'default') {
+    // The default build keeps the key it always had, so caches saved before variants existed still hit.
+    const kind = variant === 'libc' ? 'libc-' : '';
+    return `setup-xmas-bin-v1-${kind}${version}-${platform.target}`;
 }
 /**
  * Put `xmas` <version> for this platform in the runner's tool cache and return where it is.
@@ -100032,15 +100050,16 @@ function binaryCacheKey(version, platform) {
  * actions cache (shared by every runner of the repository), and only then the release itself,
  * whose archive is checked against the release's SHA256SUMS before anything is unpacked.
  */
-async function installXmas(version, platform) {
-    const found = find('xmas', version, platform.arch);
+async function installXmas(version, platform, variant = 'default') {
+    const tool = toolName(variant);
+    const found = find(tool, version, platform.arch);
     if (found) {
-        info(`xmas ${version} found in the tool cache: ${found}`);
+        info(`${tool} ${version} found in the tool cache: ${found}`);
         return { dir: found, binary: external_node_path_namespaceObject.join(found, platform.binaryName), source: 'tool-cache' };
     }
     // The cached directory must sit at the same path on every runner that restores it.
-    const staging = external_node_path_namespaceObject.join(runnerTemp(), 'setup-xmas', `xmas-${version}-${platform.target}`);
-    const key = binaryCacheKey(version, platform);
+    const staging = external_node_path_namespaceObject.join(runnerTemp(), 'setup-xmas', `${tool}-${version}-${platform.target}`);
+    const key = binaryCacheKey(version, platform, variant);
     let source = 'download';
     if (isFeatureAvailable()) {
         try {
@@ -100055,7 +100074,7 @@ async function installXmas(version, platform) {
         }
     }
     if (source === 'download') {
-        await download(version, platform, staging);
+        await download(version, platform, variant, staging);
         if (isFeatureAvailable()) {
             try {
                 await cache_saveCache([staging], key);
@@ -100067,18 +100086,18 @@ async function installXmas(version, platform) {
             }
         }
     }
-    const dir = await cacheDir(staging, 'xmas', version, platform.arch);
+    const dir = await cacheDir(staging, tool, version, platform.arch);
     const binary = external_node_path_namespaceObject.join(dir, platform.binaryName);
     if (process.platform !== 'win32')
         external_node_fs_namespaceObject.chmodSync(binary, 0o755);
     return { dir, binary, source };
 }
-async function download(version, platform, staging) {
+async function download(version, platform, variant, staging) {
     const tag = `v${version}`;
-    const stem = `xmas-${tag}-${platform.target}`;
+    const stem = assetStem(tag, platform.target, variant);
     const asset = `${stem}${platform.archiveExt}`;
     info(`Downloading ${asset}`);
-    const archive = await fetch(tag, asset, version);
+    const archive = await fetch(tag, asset, version, variant);
     const sums = await fetch(tag, 'SHA256SUMS', version);
     const expected = parseSums(external_node_fs_namespaceObject.readFileSync(sums, 'utf8')).get(asset);
     if (!expected) {
@@ -100095,11 +100114,15 @@ async function download(version, platform, staging) {
     external_node_fs_namespaceObject.mkdirSync(staging, { recursive: true });
     external_node_fs_namespaceObject.copyFileSync(binary, external_node_path_namespaceObject.join(staging, platform.binaryName));
 }
-async function fetch(tag, asset, version) {
+async function fetch(tag, asset, version, variant = 'default') {
     try {
         return await downloadTool(assetUrl(tag, asset));
     }
     catch (error) {
+        if (error instanceof HTTPError && error.httpStatusCode === 404 && variant === 'libc') {
+            throw new Error(`setup-xmas: ${assetUrl(tag, asset)} does not exist. Either ${version} is not a released version of ` +
+                `Xmas.JS, or it predates the libc build (xmas-libc-* assets). See https://github.com/0xfe-project/Xmas.JS/releases`);
+        }
         if (error instanceof HTTPError && error.httpStatusCode === 404) {
             throw new Error(`setup-xmas: ${assetUrl(tag, asset)} does not exist. Is ${version} a released version of Xmas.JS? ` +
                 `See https://github.com/0xfe-project/Xmas.JS/releases`);
@@ -100320,14 +100343,16 @@ async function resolveVersion() {
 }
 async function run() {
     const platform = detectPlatform();
+    const variant = parseVariant(getInput('variant'));
     const version = await resolveVersion();
-    const installed = await installXmas(version, platform);
+    const installed = await installXmas(version, platform, variant);
     addPath(installed.dir);
     setOutput('xmas-version', version);
     setOutput('xmas-path', installed.binary);
     setOutput('binary-cache-hit', String(installed.source !== 'download'));
     setOutput('binary-source', installed.source);
-    info(`xmas ${version} (${platform.target}) is at ${installed.binary}, from ${installed.source}`);
+    setOutput('variant', variant);
+    info(`xmas ${version} (${platform.target}, ${variant}) is at ${installed.binary}, from ${installed.source}`);
     let hit = false;
     if (getBooleanInput('cache')) {
         hit = await restoreDeps(getInput('cache-dependency-path') || '**/xmas.lock', platform);
