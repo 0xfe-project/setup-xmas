@@ -21,8 +21,12 @@ inputs:
     required: false
   variant:
     description: >-
-      Which build of xmas to install: "default", or "libc" - the build with xmas:ffi (bun:ffi-shaped
-      FFI), released as the xmas-libc-<tag>-<target> assets from the first release that has them.
+      Which build of xmas to install. From v0.10.0-rc.17 Xmas.JS releases three: "standalone"
+      (everything, the bundler and xmas:ffi included; the xmas-<tag>-<target> assets),
+      "full-embed" (all of the runtime, none of the tools) and "small-embed" (the smallest runtime:
+      no FFI, sqlite, image or bundler). "default" is the xmas-<tag>-<target> asset of any release
+      (the standalone build from rc.17 on), and "libc" the xmas-libc-<tag>-<target> asset (the build
+      with xmas:ffi from rc.5; the same binary as full-embed from rc.17 on).
     required: false
     default: default
   cache:
@@ -46,7 +50,7 @@ outputs:
   xmas-path:
     description: The full path of the xmas executable.
   variant:
-    description: The build installed, "default" or "libc".
+    description: The build installed, as asked for - "default", "libc", "standalone", "full-embed" or "small-embed".
   cache-hit:
     description: Whether the dependency cache was restored from its exact key ("true" / "false").
   binary-cache-hit:

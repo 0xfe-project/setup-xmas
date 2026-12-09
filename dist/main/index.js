@@ -100021,26 +100021,54 @@ function _unique(values) {
 
 
 
-const VARIANTS = ['default', 'libc'];
-/** Read the `variant` input; anything but the two names is a mistake worth stopping for. */
+
+const VARIANTS = ['default', 'libc', 'standalone', 'full-embed', 'small-embed'];
+/** The first release built three ways (standalone, full-embed, small-embed). */
+const THREE_BUILDS_SINCE = '0.10.0-rc.17';
+/** Read the `variant` input; anything but the known names is a mistake worth stopping for. */
 function parseVariant(input) {
-    const value = (input || 'default').trim().toLowerCase();
+    const value = (input || 'default').trim().toLowerCase().replaceAll('_', '-');
     if (VARIANTS.includes(value))
         return value;
-    throw new Error(`setup-xmas: variant must be "default" or "libc", not "${input}".`);
+    throw new Error(`setup-xmas: variant must be one of ${VARIANTS.map((v) => `"${v}"`).join(', ')}, not "${input}".`);
 }
-/** The release asset's name without its extension: xmas-<tag>-<target>, or xmas-libc-<tag>-<target>. */
+/** Whether `version` is a release that has the three builds. */
+function hasThreeBuilds(version) {
+    return node_modules_semver.gte(version, THREE_BUILDS_SINCE);
+}
+/**
+ * Refuse a build the release does not have before downloading anything: standalone, full-embed
+ * and small-embed only exist from THREE_BUILDS_SINCE on. (Before it the `xmas-*` asset exists but
+ * is not the standalone build, so a 404 would not catch that one.)
+ */
+function checkVariant(version, variant) {
+    if ((variant === 'standalone' || variant === 'full-embed' || variant === 'small-embed') && !hasThreeBuilds(version)) {
+        throw new Error(`setup-xmas: Xmas.JS ${version} predates the ${variant} build, which releases have from v${THREE_BUILDS_SINCE} on. ` +
+            `Ask for a newer xmas-version, or use variant "default" or "libc".`);
+    }
+}
+/** The release asset's name without its extension. */
 function assetStem(tag, target, variant) {
-    return variant === 'libc' ? `xmas-libc-${tag}-${target}` : `xmas-${tag}-${target}`;
+    switch (variant) {
+        case 'libc':
+            return `xmas-libc-${tag}-${target}`;
+        case 'full-embed':
+            return `xmas-full-embed-${tag}-${target}`;
+        case 'small-embed':
+            return `xmas-small-embed-${tag}-${target}`;
+        default:
+            return `xmas-${tag}-${target}`;
+    }
 }
-/** The tool-cache name: the two builds of one version must not find each other. */
+/** The tool-cache name: different builds of one version must not find each other. */
 function toolName(variant) {
-    return variant === 'libc' ? 'xmas-libc' : 'xmas';
+    // standalone is the same asset as default; it shares its tool-cache entry and cache key.
+    return variant === 'default' || variant === 'standalone' ? 'xmas' : `xmas-${variant}`;
 }
 /** The key of the cross-runner binary cache. */
 function binaryCacheKey(version, platform, variant = 'default') {
     // The default build keeps the key it always had, so caches saved before variants existed still hit.
-    const kind = variant === 'libc' ? 'libc-' : '';
+    const kind = variant === 'default' || variant === 'standalone' ? '' : `${variant}-`;
     return `setup-xmas-bin-v1-${kind}${version}-${platform.target}`;
 }
 /**
@@ -100051,6 +100079,7 @@ function binaryCacheKey(version, platform, variant = 'default') {
  * whose archive is checked against the release's SHA256SUMS before anything is unpacked.
  */
 async function installXmas(version, platform, variant = 'default') {
+    checkVariant(version, variant);
     const tool = toolName(variant);
     const found = find(tool, version, platform.arch);
     if (found) {
@@ -100119,9 +100148,9 @@ async function fetch(tag, asset, version, variant = 'default') {
         return await downloadTool(assetUrl(tag, asset));
     }
     catch (error) {
-        if (error instanceof HTTPError && error.httpStatusCode === 404 && variant === 'libc') {
+        if (error instanceof HTTPError && error.httpStatusCode === 404 && variant !== 'default' && variant !== 'standalone') {
             throw new Error(`setup-xmas: ${assetUrl(tag, asset)} does not exist. Either ${version} is not a released version of ` +
-                `Xmas.JS, or it predates the libc build (xmas-libc-* assets). See https://github.com/0xfe-project/Xmas.JS/releases`);
+                `Xmas.JS, or it predates the ${variant} build. See https://github.com/0xfe-project/Xmas.JS/releases`);
         }
         if (error instanceof HTTPError && error.httpStatusCode === 404) {
             throw new Error(`setup-xmas: ${assetUrl(tag, asset)} does not exist. Is ${version} a released version of Xmas.JS? ` +

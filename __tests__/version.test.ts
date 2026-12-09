@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { assetStem, binaryCacheKey, parseSums, parseVariant, toolName } from '../src/install.js';
+import { assetStem, binaryCacheKey, checkVariant, parseSums, parseVariant, toolName } from '../src/install.js';
 import { detectPlatform } from '../src/platform.js';
 import { storeDirs } from '../src/deps.js';
 import { parseVersionRequest, pickVersion, readVersionFile, releaseVersions } from '../src/version.js';
@@ -98,11 +98,24 @@ describe('helpers', () => {
 });
 
 describe('variant', () => {
-  it('accepts the two builds and nothing else', () => {
+  it('accepts the known builds and nothing else', () => {
     expect(parseVariant('')).toBe('default');
     expect(parseVariant('default')).toBe('default');
     expect(parseVariant(' LIBC ')).toBe('libc');
-    expect(() => parseVariant('musl')).toThrow(/default" or "libc/);
+    expect(parseVariant('standalone')).toBe('standalone');
+    expect(parseVariant('full-embed')).toBe('full-embed');
+    expect(parseVariant('Small_Embed')).toBe('small-embed');
+    expect(() => parseVariant('musl')).toThrow(/"small-embed", not "musl"/);
+  });
+
+  it('refuses the three builds on releases from before rc.17', () => {
+    for (const v of ['standalone', 'full-embed', 'small-embed'] as const) {
+      expect(() => checkVariant('0.10.0-rc.16', v)).toThrow(/predates the/);
+      expect(() => checkVariant('0.10.0-rc.17', v)).not.toThrow();
+      expect(() => checkVariant('0.10.0', v)).not.toThrow();
+    }
+    expect(() => checkVariant('0.10.0-rc.3', 'default')).not.toThrow();
+    expect(() => checkVariant('0.10.0-rc.5', 'libc')).not.toThrow();
   });
 
   it('names the release asset, the tool and the cache key per build', () => {
@@ -113,5 +126,13 @@ describe('variant', () => {
     const linux = detectPlatform('linux', 'x64');
     expect(binaryCacheKey('0.11.0', linux)).toBe('setup-xmas-bin-v1-0.11.0-x86_64-unknown-linux-gnu');
     expect(binaryCacheKey('0.11.0', linux, 'libc')).toBe('setup-xmas-bin-v1-libc-0.11.0-x86_64-unknown-linux-gnu');
+    expect(assetStem('v0.11.0', 'aarch64-apple-darwin', 'standalone')).toBe('xmas-v0.11.0-aarch64-apple-darwin');
+    expect(assetStem('v0.11.0', 'aarch64-apple-darwin', 'full-embed')).toBe('xmas-full-embed-v0.11.0-aarch64-apple-darwin');
+    expect(assetStem('v0.11.0', 'aarch64-apple-darwin', 'small-embed')).toBe('xmas-small-embed-v0.11.0-aarch64-apple-darwin');
+    expect(toolName('standalone')).toBe('xmas');
+    expect(toolName('full-embed')).toBe('xmas-full-embed');
+    expect(toolName('small-embed')).toBe('xmas-small-embed');
+    expect(binaryCacheKey('0.11.0', linux, 'standalone')).toBe(binaryCacheKey('0.11.0', linux));
+    expect(binaryCacheKey('0.11.0', linux, 'small-embed')).toBe('setup-xmas-bin-v1-small-embed-0.11.0-x86_64-unknown-linux-gnu');
   });
 });

@@ -144,6 +144,50 @@ jobs:
             "console.log(symbols.abs(-7));" > ffi.mjs
           test "$(xmas ffi.mjs | tr -d '\r')" = 7
 
+  # The three builds of v0.10.0-rc.17 and later, installed: `xmas --version` names the build, and
+  # only standalone has the bundler. Asking for one from an older release must fail.
+  variant-builds:
+    name: variant ${{ matrix.variant }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+        variant: [standalone, full-embed, small-embed]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./
+        id: setup
+        with:
+          xmas-version: 0.10.0-rc.17
+          variant: ${{ matrix.variant }}
+          cache: false
+      - name: the ${{ matrix.variant }} build is what was installed
+        run: |
+          set -euo pipefail
+          test "${{ steps.setup.outputs.variant }}" = "${{ matrix.variant }}"
+          xmas --version
+          xmas --version | tr -d '\r' | grep -q '(${{ matrix.variant }})$'
+          echo 'console.log(1 + 1)' > hello.mjs
+          test "$(xmas hello.mjs | tr -d '\r')" = 2
+
+  variant-builds-too-old:
+    name: variant full-embed / a release without the three builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./
+        id: setup
+        continue-on-error: true
+        with:
+          xmas-version: 0.10.0-rc.16
+          variant: full-embed
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = failure
+
   # The dependency cache, end to end: the first job installs the fixture and saves the store in
   # its post step; the second, on a fresh runner, must get it back under the exact key, and get the
   # binary from the actions cache. A per-run salt file joins the key so every run starts cold.

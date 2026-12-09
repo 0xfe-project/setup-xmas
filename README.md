@@ -46,13 +46,25 @@ Pin a version from a file in the repository:
     xmas-version-file: .xmas-version
 ```
 
-The libc build of xmas, the one with `xmas:ffi` (FFI in the shape of `bun:ffi`):
+Pick a build of xmas. From v0.10.0-rc.17 every release has three:
+
+| `variant` | Asset | What it is |
+|---|---|---|
+| `standalone` | `xmas-<tag>-<target>` | For development, like bun: everything, the bundler (`xmas bundle`) and `xmas:ffi` included |
+| `full-embed` | `xmas-full-embed-<tag>-<target>` | What a packed single executable runs on: all of the runtime (`xmas:ffi`, `xmas:sqlite`, `xmas:image`), none of the tools |
+| `small-embed` | `xmas-small-embed-<tag>-<target>` | The smallest runtime: no FFI, no bundler, no `xmas:sqlite`, no `xmas:image` |
+| `default` | `xmas-<tag>-<target>` | The plain asset of any release: the standalone build from rc.17 on |
+| `libc` | `xmas-libc-<tag>-<target>` | The build with `xmas:ffi` (from rc.5); from rc.17 on the same binary as `full-embed` |
 
 ```yaml
 - uses: 0xfe-project/setup-xmas@v1
   with:
-    variant: libc
+    xmas-version: rc
+    variant: full-embed
 ```
+
+Asking for `standalone`, `full-embed` or `small-embed` from a release before v0.10.0-rc.17, or
+`libc` from one before v0.10.0-rc.5, fails with a message that says so.
 
 A monorepo with several projects, each with its own lockfile:
 
@@ -70,7 +82,7 @@ A monorepo with several projects, each with its own lockfile:
 |---|---|---|
 | `xmas-version` | `latest` | Which `xmas` to install, see [Versions](#versions). |
 | `xmas-version-file` | | Read the version from a file instead, see [Version files](#version-files). Takes precedence over `xmas-version`. |
-| `variant` | `default` | Which build to install: `default`, or `libc` — the build with `xmas:ffi`, released as the `xmas-libc-<tag>-<target>` assets. Releases from before the libc build existed have no libc assets, and asking for one fails with a message that says so. |
+| `variant` | `default` | Which build to install: `standalone`, `full-embed`, `small-embed` (releases from v0.10.0-rc.17 on), `default` (the `xmas-<tag>-<target>` asset of any release) or `libc` (the `xmas-libc-<tag>-<target>` asset, from rc.5 on). See the table above. |
 | `cache` | `true` | Cache the package store (`.xmas/store`). |
 | `cache-dependency-path` | `**/xmas.lock` | Glob(s), one per line, of the lockfiles to key the dependency cache on. The store beside each matched lockfile is cached. `node_modules` and `.xmas` are never searched. |
 | `token` | `${{ github.token }}` | Used to list Xmas.JS releases through the GitHub API, so the anonymous rate limit (60 requests an hour per IP) never applies. Not sent with downloads. |
@@ -110,7 +122,7 @@ is relative to the workspace, so check out the repository first.
 | `cache-hit` | `true` when the dependency cache was restored from its exact key, `false` otherwise (no cache, a prefix match, or `cache: false`). |
 | `binary-cache-hit` | `true` when the binary came from a cache instead of a download. |
 | `binary-source` | `tool-cache`, `actions-cache` or `download`. |
-| `variant` | The build installed: `default` or `libc`. |
+| `variant` | The build installed, as asked for: `default`, `libc`, `standalone`, `full-embed` or `small-embed`. |
 
 ## Caching
 
@@ -130,10 +142,12 @@ There are two caches, both on by default.
    `https://github.com/0xfe-project/Xmas.JS/releases/download/v<version>/xmas-v<version>-<target>.tar.gz`
    (`.zip` on Windows) and checked against `SHA256SUMS`.
 
-With `variant: libc` every name above gets the build's: the tool is `xmas-libc`
-(`$RUNNER_TOOL_CACHE/xmas-libc/<version>/<arch>/xmas`), the cache key is
-`setup-xmas-bin-v1-libc-<version>-<target>`, and the archive is `xmas-libc-v<version>-<target>.tar.gz`.
-The binary inside is still called `xmas`, and `xmas --version` ends in `(libc)`.
+With another `variant` every name above gets the build's: for `full-embed` the tool is
+`xmas-full-embed` (`$RUNNER_TOOL_CACHE/xmas-full-embed/<version>/<arch>/xmas`), the cache key is
+`setup-xmas-bin-v1-full-embed-<version>-<target>`, and the archive is
+`xmas-full-embed-v<version>-<target>.tar.gz`; `libc` and `small-embed` likewise. `standalone` is the
+same asset as `default` and shares its names. The binary inside is always called `xmas`, and from
+rc.17 on `xmas --version` ends in the build's name: `(standalone)`, `(full-embed)` or `(small-embed)`.
 
 ### Dependencies
 
